@@ -32,7 +32,8 @@
 3. Перезапустите OBS → **Источники → + → Mouse Sliding**.
 
 Установщик кладёт плагин в  
-`C:\ProgramData\obs-studio\plugins\mouse-sliding\`.
+`C:\ProgramData\obs-studio\plugins\mouse-sliding\`  
+(для OBS 33 DLL лежит рядом с `data`, для OBS 32 дополнительно копируется в `bin\64bit`).
 
 > Если раньше копировали DLL вручную в `Program Files\obs-studio\obs-plugins\64bit\`, удалите ту копию — иначе OBS может загрузить старый плагин без ссылок и новых фич.
 
@@ -40,6 +41,7 @@
 
 - Pad-режим: aim следует за raw mouse (работает в fullscreen)
 - Шлейф по скорости (цвета slow/fast), клики ЛКМ/ПКМ, размер и glow маркера
+- Своя картинка вместо точки (PNG без фона и другие изображения)
 - Combo TAP / `{n} COMBO` с шаблонами и шрифтами Arcade / Block / Slim
 - Колёсико — орбитальная дуга с инерцией
 - Край холста: parallax + soft glow; притягивание к центру (idle / edge)
@@ -50,11 +52,11 @@
 ## Требования (использование)
 
 - Windows 10/11 x64
-- OBS Studio
+- OBS Studio 32.2 или новее (включая OBS 33)
 
 ## Сборка из исходников
 
-Нужны Visual Studio 2022 (Desktop C++), CMake 3.28+, интернет при первой конфигурации.
+Нужны Visual Studio 2026 (Desktop C++), Windows SDK 10.0.26100, CMake 3.28+, интернет при первой конфигурации.
 
 ```powershell
 git clone https://github.com/Discrutans/mouse-sliding.git
@@ -70,7 +72,7 @@ DLL: `build_x64\rundir\RelWithDebInfo\mouse-sliding.dll`
 .\package-installer.ps1
 ```
 
-Выход: `dist\mouse-sliding-windows-x64-v1.0.0-setup.exe`  
+Выход: `dist\mouse-sliding-windows-x64-v1.2.0-setup.exe`  
 (после сборки нужна [Inno Setup 6](https://jrsoftware.org/isinfo.php); скрипт ставит её через winget при отсутствии).
 
 ## Структура

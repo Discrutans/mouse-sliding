@@ -1,7 +1,6 @@
 #include "mouse-sliding-source.hpp"
 
 #include <graphics/graphics.h>
-#include <graphics/image-file.h>
 #include <graphics/vec4.h>
 #include <util/platform.h>
 
@@ -321,10 +320,12 @@ struct MouseSlidingData {
 	float label_alpha = 0.0f;
 	char combo_text[64] = {};
 
-	gs_image_file_t font_image = {};
 	gs_texture_t *font_tex = nullptr;
 	bool font_loaded = false;
 	gs_effect_t *tint_effect = nullptr;
+
+	char marker_image[1024] = {};
+	gs_texture_t *marker_tex = nullptr;
 
 	TrailPoint trail[kMaxTrail];
 	int trail_head = 0;
@@ -525,7 +526,8 @@ static void spawn_ring(MouseSlidingData *data, float x, float y, uint32_t color)
 static void unload_font(MouseSlidingData *data)
 {
 	obs_enter_graphics();
-	gs_image_file_free(&data->font_image);
+	if (data->font_tex)
+		gs_texture_destroy(data->font_tex);
 	obs_leave_graphics();
 	data->font_tex = nullptr;
 	data->font_loaded = false;
@@ -546,12 +548,84 @@ static void load_font(MouseSlidingData *data)
 		return;
 
 	obs_enter_graphics();
-	gs_image_file_init(&data->font_image, path);
-	gs_image_file_init_texture(&data->font_image);
-	data->font_tex = data->font_image.texture;
+	data->font_tex = gs_texture_create_from_file(path);
 	data->font_loaded = data->font_tex != nullptr;
 	obs_leave_graphics();
 	bfree(path);
+}
+
+static void unload_marker_image(MouseSlidingData *data)
+{
+	obs_enter_graphics();
+	if (data->marker_tex)
+		gs_texture_destroy(data->marker_tex);
+	obs_leave_graphics();
+	data->marker_tex = nullptr;
+}
+
+static void load_marker_image(MouseSlidingData *data)
+{
+	unload_marker_image(data);
+	if (!data->marker_image[0])
+		return;
+
+	obs_enter_graphics();
+	data->marker_tex = gs_texture_create_from_file(data->marker_image);
+	obs_leave_graphics();
+	if (!data->marker_tex)
+		blog(LOG_WARNING, "[mouse-sliding] failed to load marker image: %s", data->marker_image);
+}
+
+static void draw_marker_image(MouseSlidingData *data)
+{
+	if (!data->marker_tex || !data->tint_effect)
+		return;
+
+	const uint32_t tw = gs_texture_get_width(data->marker_tex);
+	const uint32_t th = gs_texture_get_height(data->marker_tex);
+	if (tw == 0 || th == 0)
+		return;
+
+	const float max_size = data->curr_radius * 2.0f;
+	float draw_w = max_size;
+	float draw_h = max_size;
+	if (tw >= th)
+		draw_h = max_size * (float)th / (float)tw;
+	else
+		draw_w = max_size * (float)tw / (float)th;
+
+	const float x = data->curr_x - draw_w * 0.5f;
+	const float y = data->curr_y - draw_h * 0.5f;
+
+	vec4 tint;
+	vec4_set(&tint, 1.0f, 1.0f, 1.0f, 1.0f);
+
+	gs_effect_t *effect = data->tint_effect;
+	gs_eparam_t *image = gs_effect_get_param_by_name(effect, "image");
+	gs_eparam_t *color = gs_effect_get_param_by_name(effect, "color");
+	gs_effect_set_texture(image, data->marker_tex);
+	gs_effect_set_vec4(color, &tint);
+
+	gs_blend_state_push();
+	gs_blend_function(GS_BLEND_SRCALPHA, GS_BLEND_INVSRCALPHA);
+	while (gs_effect_loop(effect, "Draw")) {
+		gs_render_start(true);
+		gs_texcoord(0.0f, 0.0f, 0);
+		gs_vertex2f(x, y);
+		gs_texcoord(1.0f, 0.0f, 0);
+		gs_vertex2f(x + draw_w, y);
+		gs_texcoord(1.0f, 1.0f, 0);
+		gs_vertex2f(x + draw_w, y + draw_h);
+
+		gs_texcoord(0.0f, 0.0f, 0);
+		gs_vertex2f(x, y);
+		gs_texcoord(1.0f, 1.0f, 0);
+		gs_vertex2f(x + draw_w, y + draw_h);
+		gs_texcoord(0.0f, 1.0f, 0);
+		gs_vertex2f(x, y + draw_h);
+		gs_render_stop(GS_TRIS);
+	}
+	gs_blend_state_pop();
 }
 
 static void load_tint_effect(MouseSlidingData *data)
@@ -887,6 +961,14 @@ static void sliding_update(void *data_ptr, obs_data_t *settings)
 	if (font_changed)
 		load_font(data);
 
+	const char *marker_image = obs_data_get_string(settings, "marker_image");
+	char new_marker[1024];
+	snprintf(new_marker, sizeof(new_marker), "%s", marker_image ? marker_image : "");
+	const bool marker_changed = strcmp(new_marker, data->marker_image) != 0;
+	snprintf(data->marker_image, sizeof(data->marker_image), "%s", new_marker);
+	if (marker_changed)
+		load_marker_image(data);
+
 	update_combo_text(data);
 }
 
@@ -910,6 +992,7 @@ static void sliding_destroy(void *data_ptr)
 {
 	auto *data = static_cast<MouseSlidingData *>(data_ptr);
 	unload_font(data);
+	unload_marker_image(data);
 	unload_tint_effect(data);
 #ifdef _WIN32
 	raw_mouse_release();
@@ -1222,9 +1305,14 @@ static void sliding_video_render(void *data_ptr, gs_effect_t *effect)
 			gs_effect_set_vec4(color_param, &glow);
 			draw_filled_circle(data->curr_x, data->curr_y, data->curr_radius * 1.85f);
 		}
-		gs_effect_set_vec4(color_param, &data->curr_color);
-		draw_filled_circle(data->curr_x, data->curr_y, data->curr_radius);
+		if (!data->marker_tex) {
+			gs_effect_set_vec4(color_param, &data->curr_color);
+			draw_filled_circle(data->curr_x, data->curr_y, data->curr_radius);
+		}
 	}
+
+	if (data->marker_tex)
+		draw_marker_image(data);
 
 	if (data->show_wheel && data->wheel_alpha > 0.02f) {
 		vec4 idle_c, fast_c;
@@ -1293,6 +1381,11 @@ static obs_properties_t *sliding_properties(void *data_ptr)
 	obs_properties_add_group(props, "group_trail", obs_module_text("GroupTrail"), OBS_GROUP_NORMAL, trail);
 
 	obs_properties_t *marker = obs_properties_create();
+	obs_properties_add_path(marker, "marker_image", obs_module_text("MarkerImage"), OBS_PATH_FILE,
+				obs_module_text("MarkerImageFilter"), nullptr);
+	obs_property_t *marker_hint = obs_properties_add_text(marker, "marker_image_hint",
+							     obs_module_text("MarkerImageHint"), OBS_TEXT_INFO);
+	obs_property_text_set_info_type(marker_hint, OBS_TEXT_INFO_NORMAL);
 	obs_properties_add_color(marker, "color_idle", obs_module_text("ColorIdle"));
 	obs_properties_add_color(marker, "color_lmb", obs_module_text("ColorLmb"));
 	obs_properties_add_color(marker, "color_rmb", obs_module_text("ColorRmb"));
@@ -1369,6 +1462,7 @@ static void sliding_defaults(obs_data_t *settings)
 	obs_data_set_default_int(settings, "combo_color_hot", 0xFF0040FF);
 	obs_data_set_default_int(settings, "combo_hot_threshold", 10);
 
+	obs_data_set_default_string(settings, "marker_image", "");
 	obs_data_set_default_double(settings, "radius_idle", 18.0);
 	obs_data_set_default_double(settings, "radius_click", 14.0);
 	obs_data_set_default_double(settings, "pad_sensitivity", 1.0);

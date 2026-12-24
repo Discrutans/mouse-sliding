@@ -14,9 +14,11 @@ $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ProjectRoot
 
 $cmakeCandidates = @(
+    "${env:ProgramFiles}\CMake\bin\cmake.exe",
+    "${env:ProgramFiles}\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
+    "${env:ProgramFiles}\Microsoft Visual Studio\18\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
     "${env:ProgramFiles}\Microsoft Visual Studio\2022\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
     "${env:ProgramFiles}\Microsoft Visual Studio\2022\Professional\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe",
-    "${env:ProgramFiles}\CMake\bin\cmake.exe",
     "cmake"
 )
 
@@ -32,7 +34,7 @@ foreach ($candidate in $cmakeCandidates) {
 }
 
 if (-not $cmake) {
-    throw "CMake not found. Install Visual Studio 2022 with C++ Desktop workload."
+    throw "CMake not found. Install CMake 3.28+ and Visual Studio 2026 with C++ Desktop workload."
 }
 
 Write-Host "Using CMake: $cmake"

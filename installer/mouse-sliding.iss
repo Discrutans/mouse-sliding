@@ -1,9 +1,9 @@
 ; Inno Setup script for Mouse Sliding OBS plugin
 ; Compile with: ISCC.exe installer\mouse-sliding.iss
-; Requires dist\mouse-sliding\ with bin\64bit\ and data\
+; Requires dist\mouse-sliding\ with mouse-sliding.dll and data\
 
 #define MyAppName "Mouse Sliding (OBS)"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.2.0"
 #define MyAppPublisher "Discrutans"
 #define MyAppURL "https://github.com/Discrutans/mouse-sliding"
 #define MyPluginName "mouse-sliding"
@@ -29,7 +29,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\bin\64bit\{#MyPluginName}.dll
+UninstallDisplayIcon={app}\{#MyPluginName}.dll
 InfoAfterFile=after-install.txt
 
 [Languages]
@@ -37,11 +37,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Files]
-Source: "..\dist\{#MyPluginName}\bin\64bit\*"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion recursesubdirs
+Source: "..\dist\{#MyPluginName}\{#MyPluginName}.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\{#MyPluginName}\bin\64bit\{#MyPluginName}.dll"; DestDir: "{app}\bin\64bit"; Flags: ignoreversion
 Source: "..\dist\{#MyPluginName}\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs
 
 [Code]
-procedure RemoveLegacyProgramFilesCopies;
+procedure RemoveLegacyCopies;
 var
   Plugins64, DataPlugins: String;
 begin
@@ -54,9 +55,27 @@ begin
   DelTree(DataPlugins + '\{#MyPluginName}', True, True, True);
 end;
 
+function IsObsRunning(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+  if Exec(ExpandConstant('{cmd}'), '/C tasklist /FI "IMAGENAME eq obs64.exe" | find /I "obs64.exe"',
+          '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    Result := (ResultCode = 0);
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
+  if IsObsRunning() then
+  begin
+    MsgBox('OBS Studio is running and is using the plugin file.'#13#10 +
+           'Close OBS completely, then start the installer again.',
+           mbError, MB_OK);
+    Result := False;
+    exit;
+  end;
   if not DirExists(ExpandConstant('{commonappdata}\obs-studio')) then
   begin
     MsgBox('OBS Studio data folder was not found under ProgramData.'#13#10 +
@@ -68,5 +87,5 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
-    RemoveLegacyProgramFilesCopies;
+    RemoveLegacyCopies;
 end;

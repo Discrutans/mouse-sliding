@@ -14,7 +14,7 @@ $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $ProjectRoot
 
 $PluginName = 'mouse-sliding'
-$Version = '1.0.0'
+$Version = '1.2.0'
 $DistRoot = Join-Path $ProjectRoot "dist\$PluginName"
 $DistBin = Join-Path $DistRoot 'bin\64bit'
 $DistData = Join-Path $DistRoot 'data'
@@ -36,6 +36,7 @@ Write-Host "Staging package from: $dll"
 if (Test-Path $DistRoot) { Remove-Item $DistRoot -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $DistBin | Out-Null
 New-Item -ItemType Directory -Force -Path $DistData | Out-Null
+Copy-Item $dll -Destination (Join-Path $DistRoot "$PluginName.dll") -Force
 Copy-Item $dll -Destination (Join-Path $DistBin "$PluginName.dll") -Force
 Copy-Item (Join-Path $ProjectRoot 'data\*') -Destination $DistData -Recurse -Force
 
@@ -58,8 +59,10 @@ foreach ($c in $isccCandidates) {
 if (-not $iscc) {
     Write-Host "Inno Setup 6 not found. Installing via winget..."
     winget install --id JRSoftware.InnoSetup -e --accept-package-agreements --accept-source-agreements
-    $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
-    if (-not (Test-Path $iscc)) {
+    foreach ($c in $isccCandidates) {
+        if ($c -ne 'ISCC.exe' -and (Test-Path $c)) { $iscc = $c; break }
+    }
+    if (-not $iscc) {
         throw "ISCC.exe still not found after Inno Setup install."
     }
 }
